@@ -118,6 +118,21 @@ public sealed class HostController : IDisposable
     public PairingQrPayload BuildPairingPayload()
     {
         var endpoints = NetworkClassifier.DiscoverEndpoints(includeIgnoredVpn: false);
+        if (EasyTier.IsEasyTierRunning &&
+            !endpoints.Any(e => string.Equals(e.Host, EasyTierHelper.HostVirtualIpv4, StringComparison.OrdinalIgnoreCase)))
+        {
+            endpoints.Add(new NetworkEndpointInfo
+            {
+                Type = "overlay",
+                Host = EasyTierHelper.HostVirtualIpv4,
+                InterfaceName = EasyTier.IsNoTunActive ? "EasyTier (免管理员无TUN)" : "EasyTier TUN",
+                Description = "EasyTier P2P 远程组网"
+            });
+            endpoints = endpoints
+                .OrderBy(e => e.Type switch { "lan" => 0, "overlay" => 1, "ipv6" => 2, _ => 3 })
+                .ThenBy(e => e.Host)
+                .ToList();
+        }
         return new PairingQrPayload
         {
             Version = 1,
@@ -146,6 +161,29 @@ public sealed class HostController : IDisposable
             _statsTimer = new System.Threading.Timer(_ => PublishStats(), null, 500, 500);
 
             EmitLog($"NAILONG LINK 服务已启动 (TCP {Settings.ControlPort} TLS 1.3 / UDP {Settings.MediaPort} AES-256-GCM)");
+
+            if (Settings.EasyTierAutoStart &&
+                !EasyTier.IsEasyTierRunning &&
+                !string.IsNullOrWhiteSpace(Settings.EasyTierNetworkName) &&
+                !string.IsNullOrWhiteSpace(Settings.EasyTierNetworkSecret))
+            {
+                var (ok, etMsg) = EasyTier.StartEasyTier(
+                    Settings.EasyTierExePath,
+                    Settings.EasyTierNetworkName,
+                    Settings.EasyTierNetworkSecret,
+                    Settings.EasyTierPeer,
+                    Settings.EasyTierNoTun);
+                EmitLog(etMsg);
+                if (ok)
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(2500).ConfigureAwait(false);
+                        StateChanged?.Invoke();
+                    });
+                }
+            }
+
             StateChanged?.Invoke();
             return true;
         }
@@ -376,7 +414,7 @@ public sealed class HostController : IDisposable
             var udpKey = RandomNumberGenerator.GetBytes(32);
             var udpSalt = RandomNumberGenerator.GetBytes(4);
 
-            _isRemoteLink = IsLikelyRemoteIp((tcp.Client.RemoteEndPoint as IPEndPoint)?.Address);
+            _isRemoteLink = IsLikelyRemoteIp((tcp.Client.RemoteEndPoint as IPEndPoint)?.Address, EasyTier.IsEasyTierRunning && EasyTier.IsNoTunActive);
             _activeEndpoint = remoteIpStr;
             _activeDeviceName = deviceName;
             _activeSessionId = sessionId;
@@ -723,11 +761,11 @@ public sealed class HostController : IDisposable
         }
     }
 
-    private static bool IsLikelyRemoteIp(IPAddress? ip)
+    public static bool IsLikelyRemoteIp(IPAddress? ip, bool easyTierNoTunActive = false)
     {
         if (ip == null) return false;
         if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
-        if (IPAddress.IsLoopback(ip)) return false;
+        if (IPAddress.IsLoopback(ip)) return easyTierNoTunActive;
         if (ip.AddressFamily == AddressFamily.InterNetwork)
         {
             var b = ip.GetAddressBytes();

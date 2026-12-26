@@ -19,7 +19,7 @@ public sealed class SettingsService
             Directory.CreateDirectory(DataDir);
             if (File.Exists(SettingsPath))
             {
-                var json = File.ReadAllText(SettingsPath);
+                var json = File.ReadAllText(SettingsPath).TrimStart('\uFEFF');
                 var loaded = JsonSerializer.Deserialize<AppSettings>(json);
                 if (loaded != null) return loaded;
             }

@@ -70,8 +70,10 @@ public sealed class AppSettings
     public bool AllowTabletVirtualKeyboard { get; set; } = true;
     public string EasyTierNetworkName { get; set; } = "";
     public string EasyTierNetworkSecret { get; set; } = "";
-    public string EasyTierPeer { get; set; } = "tcp://public.easytier.top:11010";
+    public string EasyTierPeer { get; set; } = "tcp://et1.fuis.top:11010,tcp://easytier.weiai.org.cn:11010,tcp://183.230.36.171:11010";
     public string EasyTierExePath { get; set; } = "";
+    public bool EasyTierAutoStart { get; set; } = false;
+    public bool EasyTierNoTun { get; set; } = true;
 }
 
 public sealed class TrustedDevice

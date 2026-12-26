@@ -77,35 +77,54 @@ if ([string]::IsNullOrWhiteSpace($settings['EasyTierNetworkSecret'])) {
     $settings['EasyTierNetworkSecret'] = New-RandomToken -Length 24 -Alphabet 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'
 }
 $settings['EasyTierExePath'] = Join-Path $etDir 'easytier-core.exe'
-$settings['EasyTierPeer'] = 'tcp://public.easytier.top:11010'
+$settings['EasyTierPeer'] = 'tcp://et1.fuis.top:11010,tcp://easytier.weiai.org.cn:11010,tcp://183.230.36.171:11010'
+$settings['EasyTierAutoStart'] = $true
+$settings['EasyTierNoTun'] = $true
 
+$utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $jsonOut = $settings | ConvertTo-Json -Depth 6
-[System.IO.File]::WriteAllText($settingsPath, $jsonOut, [System.Text.Encoding]::UTF8)
+[System.IO.File]::WriteAllText($settingsPath, $jsonOut, $utf8NoBom)
 
 $netName = $settings['EasyTierNetworkName']
 $netSecret = $settings['EasyTierNetworkSecret']
-$peerUrl = $settings['EasyTierPeer']
+$peerSpec = $settings['EasyTierPeer']
+$peerList = $peerSpec -split '[,;\s]+' | Where-Object { $_ }
+$peerArgLines = ($peerList | ForEach-Object { "'-p','$_'" }) -join ','
+$peerBulletLines = ($peerList | ForEach-Object { "     * $_" }) -join "`r`n"
 
-# 一键启动脚本
+# 一键启动脚本（免管理员无 TUN 模式，兼容 365VPN / Clash，零 UAC 弹窗）
 $startScript = @"
-#Requires -RunAsAdministrator
 `$ErrorActionPreference = 'Stop'
 `$dir = Split-Path -Parent `$MyInvocation.MyCommand.Path
 `$core = Join-Path `$dir 'easytier-core.exe'
 `$cli  = Join-Path `$dir 'easytier-cli.exe'
 
-Write-Host "正在启动 NAILONG LINK 专属 EasyTier 远程组网..." -ForegroundColor Cyan
-Write-Host "本机虚拟 IP: 10.144.144.1 | 网络名: $netName | 引导节点: $peerUrl" -ForegroundColor Green
+Write-Host "正在启动 NAILONG LINK 专属 EasyTier 远程组网（免管理员无 TUN 模式）..." -ForegroundColor Cyan
+Write-Host "本机虚拟 IP: 10.144.144.1 | 网络名: $netName | 引导节点: $peerSpec" -ForegroundColor Green
 
 Get-Process -Name 'easytier-core' -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 
-Start-Process -FilePath `$core -ArgumentList '--ipv4','10.144.144.1','--dev-name','easytier','--network-name','$netName','--network-secret','$netSecret','-p','$peerUrl' -WindowStyle Hidden
-Start-Sleep -Seconds 2
+`$etArgs = @(
+    '--ipv4','10.144.144.1',
+    '--network-name','$netName',
+    '--network-secret','$netSecret',
+    '--latency-first','true',
+    '--bind-device','false',
+    '--no-tun','true',
+    '--use-smoltcp','true',
+    '-l','tcp://0.0.0.0:11010',
+    '-l','udp://0.0.0.0:11010',
+    $peerArgLines
+)
+Start-Process -FilePath `$core -ArgumentList `$etArgs -WorkingDirectory `$dir -WindowStyle Hidden
+Start-Sleep -Seconds 3
 
 if (Test-Path `$cli) {
     Write-Host "`n=== EasyTier 节点状态 ===" -ForegroundColor Cyan
     & `$cli node
+    Write-Host "`n=== EasyTier 已连接对等节点 ===" -ForegroundColor Cyan
+    & `$cli peer
 }
 Write-Host "`n已启动！保持后台运行即可，按任意键关闭此窗口（不会停止服务）..." -ForegroundColor Green
 `$null = `$Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
@@ -116,48 +135,55 @@ Write-Host "`n已启动！保持后台运行即可，按任意键关闭此窗口
 $note = @"
 === NAILONG LINK 远程组网参数（MatePad Pro 专用，请勿公开分享）===
 
-1. 安装平板 APK：
-   将 dist\android\EasyTier-arm64.apk 传到平板安装（与 NAILONG-LINK.apk 并存）。
+【电脑端状态】已全部自动配好，无需手动修改 365VPN！
+- 电脑正在运行 NAILONG LINK v1.0.2，启动时会自动在后台拉起 EasyTier（免管理员无 TUN 模式，零 UAC 弹窗）。
+- 电脑的 365VPN 当前为规则模式（mode=rule），国内中继节点会自动直连，无需任何 VPN 配置改动。
+- 电脑虚拟 IP 固定为：10.144.144.1
 
-2. 打开平板 EasyTier，新建网络并填入：
+【平板端 2 分钟操作步骤】
+1. 安装 APK：
+   将以下两个安装包传到 HUAWEI MatePad Pro MRR-W29 并安装（并存）：
+   - dist\android\NAILONG-LINK.apk
+   - dist\android\EasyTier-arm64.apk
+
+2. 打开平板上的 EasyTier，新建网络并填入：
    - 网络名称 (network-name)：$netName
    - 网络密钥 (network-secret)：$netSecret
-   - 节点/服务器 (peer)：$peerUrl
-   - IPv4：启用 DHCP 或手动填 10.144.144.2/24
+   - 节点/服务器 (peer，可填一个或多个，推荐按顺序填)：
+$peerBulletLines
+   - IPv4：启用 DHCP，或手动填写 10.144.144.2/24
+   - 建议开启「延迟优先 (latency-first)」
 
-3. 电脑端操作：
-   - 打开 NAILONG LINK v1.0.1 ->「远程零成本穿透」-> 直接点击「保存并启动 EasyTier」
-   - （或者右键管理员运行 dist\easytier\start-remote.ps1）
-   - 2 秒后二维码会自动包含 P2P 组网 IP：10.144.144.1
-
-4. 若电脑开启 Clash / Mihomo TUN，请确保规则包含：
-   tun:
-     route-exclude-address:
-       - 10.144.144.0/24
-       - 100.64.0.0/10
-   rules:
-     - PROCESS-NAME,easytier-core.exe,DIRECT
-     - PROCESS-NAME,NailongLink.Host.exe,DIRECT
-
-5. 平板连接方式：
-   - 先打开平板 EasyTier 开关，再打开 NAILONG LINK 点击电脑档案或扫码即可异地直连！
+3. 连接使用：
+   - 先打开平板 EasyTier 开关（看到列表里出现 10.144.144.1 即代表连通！）；
+   - 再打开平板上的 NAILONG LINK，扫描电脑屏幕二维码（或直接点已配对电脑档案 / 手动填 10.144.144.1）即可异地直连！
+   - 远程连接会自动启用 ABR 动态码率 + XOR FEC 抗丢包 + 1180B MTU。
 "@
 [System.IO.File]::WriteAllText((Join-Path $etDir '平板远程配对参数.txt'), $note, [System.Text.Encoding]::UTF8)
 
-Write-Host "=== [4/5] 验证 EasyTier 版本与连通性 ===" -ForegroundColor Cyan
+Write-Host "=== [4/5] 验证 EasyTier 版本与多节点连通性 ===" -ForegroundColor Cyan
 $verOut = & (Join-Path $etDir 'easytier-core.exe') --version 2>&1
 Write-Host "easytier-core --version => $verOut" -ForegroundColor Green
 
-$tcpOk = $false
-try {
-    $client = New-Object System.Net.Sockets.TcpClient
-    $iar = $client.BeginConnect('public.easytier.top', 11010, $null, $null)
-    if ($iar.AsyncWaitHandle.WaitOne(5000, $false) -and $client.Connected) {
-        $tcpOk = $true
+foreach ($p in $peerList) {
+    $tcpOk = $false
+    $ms = -1
+    if ($p -match '^[a-zA-Z0-9]+://([^:/]+):(\d+)') {
+        $pHost = $Matches[1]
+        $pPort = [int]$Matches[2]
+        try {
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            $client = New-Object System.Net.Sockets.TcpClient
+            $iar = $client.BeginConnect($pHost, $pPort, $null, $null)
+            if ($iar.AsyncWaitHandle.WaitOne(4000, $false) -and $client.Connected) {
+                $tcpOk = $true
+                $ms = $sw.ElapsedMilliseconds
+            }
+            $client.Close()
+        } catch {}
+        Write-Host "引导节点 $p => $(if ($tcpOk) { "TCP 可达 (${ms}ms)" } else { '不可达' })" -ForegroundColor $(if ($tcpOk) { 'Green' } else { 'Yellow' })
     }
-    $client.Close()
-} catch {}
-Write-Host "引导节点 public.easytier.top:11010 TCP 连通性 => $(if ($tcpOk) { '可达' } else { '不可达（可能被代理/防火墙拦截）' })" -ForegroundColor $(if ($tcpOk) { 'Green' } else { 'Yellow' })
+}
 
 $pubV6 = Get-NetIPAddress -AddressFamily IPv6 -ErrorAction SilentlyContinue |
     Where-Object { $_.IPAddress -match '^[23]' -and $_.SuffixOrigin -ne 'Random' -and $_.PrefixOrigin -ne 'WellKnown' } |

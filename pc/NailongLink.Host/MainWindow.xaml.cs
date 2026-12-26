@@ -15,6 +15,8 @@ namespace NailongLink.Host;
 public partial class MainWindow : Window
 {
     private readonly HostController _ctrl;
+    private bool _lastEasyTierRunning;
+    private bool _isLoadingUi;
     public bool AllowRealClose { get; set; }
 
     public MainWindow(HostController ctrl)
@@ -52,27 +54,37 @@ public partial class MainWindow : Window
 
     private void LoadSettingsIntoUi()
     {
-        ChkAutoStart.IsChecked = AutoStartService.IsEnabled();
-        ChkMinimizeTray.IsChecked = _ctrl.Settings.MinimizeToTrayOnClose;
-        ChkAudio.IsChecked = _ctrl.Settings.AudioEnabled;
-        ChkClipboard.IsChecked = _ctrl.Settings.ClipboardSyncEnabled;
-        ChkUseVdd.IsChecked = _ctrl.Settings.UseVirtualDisplay;
-        ChkTabletOnlyInput.IsChecked = _ctrl.Settings.TabletOnlyInputOnConnect;
-        ChkAllowVirtualKeyboard.IsChecked = _ctrl.Settings.AllowTabletVirtualKeyboard;
-
-        var mode = HostScreenGuardService.NormalizeMode(_ctrl.Settings.HostScreenActionOnConnect);
-        CmbHostScreenAction.SelectedIndex = mode switch
+        _isLoadingUi = true;
+        try
         {
-            "turn_off" => 1,
-            "screensaver" => 2,
-            _ => 0
-        };
+            ChkAutoStart.IsChecked = AutoStartService.IsEnabled();
+            ChkMinimizeTray.IsChecked = _ctrl.Settings.MinimizeToTrayOnClose;
+            ChkAudio.IsChecked = _ctrl.Settings.AudioEnabled;
+            ChkClipboard.IsChecked = _ctrl.Settings.ClipboardSyncEnabled;
+            ChkUseVdd.IsChecked = _ctrl.Settings.UseVirtualDisplay;
+            ChkTabletOnlyInput.IsChecked = _ctrl.Settings.TabletOnlyInputOnConnect;
+            ChkAllowVirtualKeyboard.IsChecked = _ctrl.Settings.AllowTabletVirtualKeyboard;
 
-        EtExeBox.Text = EasyTierHelper.ResolveBundledExePath(_ctrl.Settings.EasyTierExePath);
-        EtNameBox.Text = _ctrl.Settings.EasyTierNetworkName;
-        EtSecretBox.Text = _ctrl.Settings.EasyTierNetworkSecret;
-        EtPeerBox.Text = _ctrl.Settings.EasyTierPeer;
-        ClashYamlBox.Text = NetworkClassifier.GenerateClashTunBypassYaml(_ctrl.Settings.ControlPort, _ctrl.Settings.MediaPort);
+            var mode = HostScreenGuardService.NormalizeMode(_ctrl.Settings.HostScreenActionOnConnect);
+            CmbHostScreenAction.SelectedIndex = mode switch
+            {
+                "turn_off" => 1,
+                "screensaver" => 2,
+                _ => 0
+            };
+
+            EtExeBox.Text = EasyTierHelper.ResolveBundledExePath(_ctrl.Settings.EasyTierExePath);
+            EtNameBox.Text = _ctrl.Settings.EasyTierNetworkName;
+            EtSecretBox.Text = _ctrl.Settings.EasyTierNetworkSecret;
+            EtPeerBox.Text = _ctrl.Settings.EasyTierPeer;
+            ChkEasyTierNoTun.IsChecked = _ctrl.Settings.EasyTierNoTun;
+            ChkEasyTierAutoStart.IsChecked = _ctrl.Settings.EasyTierAutoStart;
+            ClashYamlBox.Text = NetworkClassifier.GenerateClashTunBypassYaml(_ctrl.Settings.ControlPort, _ctrl.Settings.MediaPort);
+        }
+        finally
+        {
+            _isLoadingUi = false;
+        }
     }
 
     public void RefreshPairingQr()
@@ -119,7 +131,14 @@ public partial class MainWindow : Window
             StatusDot.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(102, 112, 133));
             SidebarStatusText.Text = "服务已停止";
         }
-        RemoteStatusText.Text = $"EasyTier: {(_ctrl.EasyTier.IsEasyTierRunning ? "运行中" : "未运行")}  |  Tailscale: {(_ctrl.EasyTier.IsTailscaleDetected ? "已检测到" : "未检测到")}";
+        bool etRunning = _ctrl.EasyTier.IsEasyTierRunning;
+        var modeSuffix = etRunning ? (_ctrl.EasyTier.IsNoTunActive ? " (免管理员无TUN)" : " (TUN)") : "";
+        RemoteStatusText.Text = $"EasyTier: {(etRunning ? $"运行中{modeSuffix}" : "未运行")}  |  Tailscale: {(_ctrl.EasyTier.IsTailscaleDetected ? "已检测到" : "未检测到")}";
+        if (etRunning != _lastEasyTierRunning)
+        {
+            _lastEasyTierRunning = etRunning;
+            if (IsLoaded) RefreshPairingQr();
+        }
         RefreshTrustedList();
     }
 
@@ -155,6 +174,21 @@ public partial class MainWindow : Window
     private void RefreshNetworkPage()
     {
         var all = NetworkClassifier.DiscoverEndpoints(includeIgnoredVpn: true);
+        if (_ctrl.EasyTier.IsEasyTierRunning &&
+            !all.Any(e => string.Equals(e.Host, EasyTierHelper.HostVirtualIpv4, StringComparison.OrdinalIgnoreCase)))
+        {
+            all.Add(new NetworkEndpointInfo
+            {
+                Type = "overlay",
+                Host = EasyTierHelper.HostVirtualIpv4,
+                InterfaceName = _ctrl.EasyTier.IsNoTunActive ? "EasyTier (免管理员无TUN)" : "EasyTier TUN",
+                Description = "EasyTier P2P 远程组网"
+            });
+            all = all
+                .OrderBy(e => e.Type switch { "lan" => 0, "overlay" => 1, "ipv6" => 2, _ => 3 })
+                .ThenBy(e => e.Host)
+                .ToList();
+        }
         NetList.ItemsSource = all;
         ClashYamlBox.Text = NetworkClassifier.GenerateClashTunBypassYaml(_ctrl.Settings.ControlPort, _ctrl.Settings.MediaPort);
     }
@@ -255,14 +289,29 @@ public partial class MainWindow : Window
         }
     }
 
+    private void EasyTierOption_Changed(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoaded || _isLoadingUi) return;
+        _ctrl.Settings.EasyTierNoTun = ChkEasyTierNoTun.IsChecked == true;
+        _ctrl.Settings.EasyTierAutoStart = ChkEasyTierAutoStart.IsChecked == true;
+        _ctrl.SaveSettings();
+    }
+
     private void BtnStartEasyTier_Click(object sender, RoutedEventArgs e)
     {
         _ctrl.Settings.EasyTierExePath = EtExeBox.Text.Trim();
         _ctrl.Settings.EasyTierNetworkName = EtNameBox.Text.Trim();
         _ctrl.Settings.EasyTierNetworkSecret = EtSecretBox.Text.Trim();
         _ctrl.Settings.EasyTierPeer = EtPeerBox.Text.Trim();
+        _ctrl.Settings.EasyTierNoTun = ChkEasyTierNoTun.IsChecked == true;
+        _ctrl.Settings.EasyTierAutoStart = ChkEasyTierAutoStart.IsChecked == true;
         _ctrl.SaveSettings();
-        var (ok, msg) = _ctrl.EasyTier.StartEasyTier(_ctrl.Settings.EasyTierExePath, _ctrl.Settings.EasyTierNetworkName, _ctrl.Settings.EasyTierNetworkSecret, _ctrl.Settings.EasyTierPeer);
+        var (ok, msg) = _ctrl.EasyTier.StartEasyTier(
+            _ctrl.Settings.EasyTierExePath,
+            _ctrl.Settings.EasyTierNetworkName,
+            _ctrl.Settings.EasyTierNetworkSecret,
+            _ctrl.Settings.EasyTierPeer,
+            _ctrl.Settings.EasyTierNoTun);
         System.Windows.MessageBox.Show(msg, "NAILONG LINK", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         RefreshAllState();
         if (ok)
@@ -316,7 +365,7 @@ public partial class MainWindow : Window
 
     private void VddOption_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded) return;
+        if (!IsLoaded || _isLoadingUi) return;
         _ctrl.Settings.UseVirtualDisplay = ChkUseVdd.IsChecked == true;
         _ctrl.SaveSettings();
     }
@@ -340,7 +389,7 @@ public partial class MainWindow : Window
 
     private void Setting_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded) return;
+        if (!IsLoaded || _isLoadingUi) return;
         bool autoStart = ChkAutoStart.IsChecked == true;
         AutoStartService.SetEnabled(autoStart);
         _ctrl.Settings.AutoStartWithWindows = autoStart;
@@ -376,13 +425,13 @@ public partial class MainWindow : Window
 
     private void CmbHostScreenAction_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!IsLoaded || CmbHostScreenAction.SelectedItem is not ComboBoxItem item || item.Tag is not string mode) return;
+        if (!IsLoaded || _isLoadingUi || CmbHostScreenAction.SelectedItem is not ComboBoxItem item || item.Tag is not string mode) return;
         _ctrl.SetHostScreenMode(mode, persistDefault: true);
     }
 
     private void ControlPolicy_Changed(object sender, RoutedEventArgs e)
     {
-        if (!IsLoaded) return;
+        if (!IsLoaded || _isLoadingUi) return;
         _ctrl.SetLocalInputLocked(ChkTabletOnlyInput.IsChecked == true, persistDefault: true);
         _ctrl.SetAllowVirtualKeyboard(ChkAllowVirtualKeyboard.IsChecked == true);
     }

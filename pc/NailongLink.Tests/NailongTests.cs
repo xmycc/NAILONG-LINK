@@ -394,4 +394,39 @@ public class NailongTests
         var resolved = EasyTierHelper.ResolveBundledExePath(@"C:\definitely\missing\easytier-core.exe");
         Assert.False(string.IsNullOrEmpty(resolved));
     }
+
+    [Fact]
+    public void EasyTierHelper_ParsesMultiplePeersAndBuildsNoTunArguments()
+    {
+        var peers = EasyTierHelper.ParsePeers("tcp://a:11010, tcp://b:11010;tcp://a:11010\ntcp://c:11010");
+        Assert.Equal(["tcp://a:11010", "tcp://b:11010", "tcp://c:11010"], peers);
+
+        var noTunArgs = EasyTierHelper.BuildArguments("net1", "sec1", "tcp://a:11010,tcp://b:11010", noTun: true);
+        Assert.Contains("--no-tun true", noTunArgs);
+        Assert.Contains("--use-smoltcp true", noTunArgs);
+        Assert.Contains("--bind-device false", noTunArgs);
+        Assert.Contains("-l tcp://0.0.0.0:11010", noTunArgs);
+        Assert.Contains("-l udp://0.0.0.0:11010", noTunArgs);
+        Assert.Contains("-p \"tcp://a:11010\"", noTunArgs);
+        Assert.Contains("-p \"tcp://b:11010\"", noTunArgs);
+
+        var tunArgs = EasyTierHelper.BuildArguments("net1", "sec1", "tcp://a:11010", noTun: false);
+        Assert.Contains("--dev-name easytier", tunArgs);
+        Assert.DoesNotContain("--no-tun true", tunArgs);
+    }
+
+    [Fact]
+    public void HostController_ClassifiesLoopbackAsRemoteOnlyWhenNoTunActive()
+    {
+        Assert.True(HostController.IsLikelyRemoteIp(IPAddress.Loopback, easyTierNoTunActive: true));
+        Assert.False(HostController.IsLikelyRemoteIp(IPAddress.Loopback, easyTierNoTunActive: false));
+        Assert.False(HostController.IsLikelyRemoteIp(IPAddress.Parse("192.168.28.5"), easyTierNoTunActive: true));
+        Assert.True(HostController.IsLikelyRemoteIp(IPAddress.Parse("10.144.144.2"), easyTierNoTunActive: false));
+    }
+
+    [Fact]
+    public void NetworkClassifier_Filters365VpnAdapter()
+    {
+        Assert.Equal("vpn_ignored", NetworkClassifier.ClassifyIpForTest("365VPN", "365VPN Tunnel", "198.18.0.1"));
+    }
 }

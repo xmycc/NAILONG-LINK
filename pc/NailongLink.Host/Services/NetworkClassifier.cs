@@ -13,7 +13,7 @@ public static class NetworkClassifier
 {
     private static readonly string[] VpnKeywords =
     [
-        "clash", "mihomo", "meta", "sing-box", "singbox", "v2ray", "xray",
+        "clash", "mihomo", "meta", "sing-box", "singbox", "v2ray", "xray", "365vpn",
         "wintun", "utun", "tun", "tap-windows", "wireguard", "openvpn", "nekoray", "flclash", "verge"
     ];
 

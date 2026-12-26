@@ -20,7 +20,7 @@
                     <Image Source="pack://application:,,,/Assets/nailong_256.png" Width="38" Height="38" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="NAILONG LINK" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentGold}"/>
-                        <TextBlock Text="无线低延迟副屏主机 · v1.0.1" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                        <TextBlock Text="无线低延迟副屏主机 · v1.0.2" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -249,10 +249,14 @@
                                 <TextBox Grid.Row="1" Grid.Column="1" x:Name="EtNameBox" Margin="0,6"/>
                                 <TextBlock Grid.Row="2" Text="私有密钥 (Secret)：" VerticalAlignment="Center" Margin="0,6"/>
                                 <TextBox Grid.Row="2" Grid.Column="1" x:Name="EtSecretBox" Margin="0,6"/>
-                                <TextBlock Grid.Row="3" Text="公共引导节点：" VerticalAlignment="Center" Margin="0,6"/>
+                                <TextBlock Grid.Row="3" Text="公共引导节点(逗号分隔)：" VerticalAlignment="Center" Margin="0,6"/>
                                 <TextBox Grid.Row="3" Grid.Column="1" x:Name="EtPeerBox" Margin="0,6"/>
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <StackPanel Margin="0,8,0,0">
+                                <CheckBox x:Name="ChkEasyTierNoTun" Content="免管理员无 TUN 模式（推荐：无需 UAC 弹窗，与 365VPN / Clash 零冲突）" Checked="EasyTierOption_Changed" Unchecked="EasyTierOption_Changed" Margin="0,4"/>
+                                <CheckBox x:Name="ChkEasyTierAutoStart" Content="启动 NAILONG LINK 时自动启动 EasyTier 远程组网" Checked="EasyTierOption_Changed" Unchecked="EasyTierOption_Changed" Margin="0,4"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                 <Button Style="{StaticResource PrimaryBtn}" Content="保存并启动 EasyTier" Click="BtnStartEasyTier_Click" Margin="0,0,8,0"/>
                                 <Button Style="{StaticResource DangerBtn}" Content="停止 EasyTier" Click="BtnStopEasyTier_Click" Margin="0,0,8,0"/>
                                 <Button Style="{StaticResource GhostBtn}" Content="复制平板端 EasyTier 参数" Click="BtnCopyEtClient_Click"/>

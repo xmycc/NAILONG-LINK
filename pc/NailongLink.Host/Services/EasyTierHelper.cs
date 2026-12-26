@@ -8,7 +8,11 @@ namespace NailongLink.Host.Services;
 
 public sealed class EasyTierHelper : IDisposable
 {
+    public const string HostVirtualIpv4 = "10.144.144.1";
+
     private Process? _proc;
+
+    public bool IsNoTunActive { get; private set; }
 
     public bool IsEasyTierRunning => (_proc != null && !_proc.HasExited) ||
                                      Process.GetProcessesByName("easytier-core").Length > 0;
@@ -18,6 +22,44 @@ public sealed class EasyTierHelper : IDisposable
         NetworkInterface.GetAllNetworkInterfaces().Any(n =>
             n.OperationalStatus == OperationalStatus.Up &&
             n.Name.Contains("Tailscale", StringComparison.OrdinalIgnoreCase));
+
+    public static string[] ParsePeers(string? peerSpec)
+    {
+        if (string.IsNullOrWhiteSpace(peerSpec)) return [];
+        return peerSpec
+            .Split([',', ';', '\r', '\n', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public static string BuildArguments(string networkName, string networkSecret, string? peerSpec, bool noTun)
+    {
+        var parts = new List<string>
+        {
+            $"--ipv4 {HostVirtualIpv4}",
+            $"--network-name \"{networkName}\"",
+            $"--network-secret \"{networkSecret}\"",
+            "--latency-first true",
+            "--bind-device false",
+            "-l tcp://0.0.0.0:11010",
+            "-l udp://0.0.0.0:11010"
+        };
+
+        if (noTun)
+        {
+            parts.Add("--no-tun true");
+            parts.Add("--use-smoltcp true");
+        }
+        else
+        {
+            parts.Add("--dev-name easytier");
+        }
+
+        foreach (var peer in ParsePeers(peerSpec))
+            parts.Add($"-p \"{peer}\"");
+
+        return string.Join(' ', parts);
+    }
 
     public static string ResolveBundledExePath(string configuredPath)
     {
@@ -54,7 +96,7 @@ public sealed class EasyTierHelper : IDisposable
         return (name, secret);
     }
 
-    public (bool Ok, string Message) StartEasyTier(string exePath, string networkName, string networkSecret, string peer)
+    public (bool Ok, string Message) StartEasyTier(string exePath, string networkName, string networkSecret, string peer, bool noTun = true)
     {
         exePath = ResolveBundledExePath(exePath);
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
@@ -62,29 +104,45 @@ public sealed class EasyTierHelper : IDisposable
         if (string.IsNullOrWhiteSpace(networkName) || string.IsNullOrWhiteSpace(networkSecret))
             return (false, "请填写私有网络名称（network-name）和密钥（network-secret）。");
 
-        StopEasyTier();
+        StopEasyTier(killExistingAll: true);
         try
         {
-            var args = $"--ipv4 10.144.144.1 --dev-name easytier --network-name \"{networkName}\" --network-secret \"{networkSecret}\"";
-            if (!string.IsNullOrWhiteSpace(peer)) args += $" -p \"{peer}\"";
+            var args = BuildArguments(networkName, networkSecret, peer, noTun);
+            var workDir = Path.GetDirectoryName(exePath) ?? AppContext.BaseDirectory;
 
-            _proc = Process.Start(new ProcessStartInfo
-            {
-                FileName = exePath,
-                Arguments = args,
-                UseShellExecute = true,
-                Verb = "runas", // TUN adapter creation requires admin
-                WindowStyle = ProcessWindowStyle.Hidden
-            });
-            return (true, "已启动 EasyTier P2P 组网（本机虚拟 IP：10.144.144.1，约 2 秒后自动刷新二维码）");
+            var psi = noTun
+                ? new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = args,
+                    WorkingDirectory = workDir,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                }
+                : new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    Arguments = args,
+                    WorkingDirectory = workDir,
+                    UseShellExecute = true,
+                    Verb = "runas", // TUN adapter creation requires admin
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+            _proc = Process.Start(psi);
+            IsNoTunActive = noTun;
+            var modeDesc = noTun ? "免管理员无 TUN 模式（零 UAC、兼容 365VPN/Clash）" : "TUN 网卡模式（管理员）";
+            var peerCount = ParsePeers(peer).Length;
+            return (true, $"已启动 EasyTier P2P 组网 [{modeDesc}]，已配置 {peerCount} 个引导节点（虚拟 IP：{HostVirtualIpv4}，约 2 秒后自动刷新二维码）");
         }
         catch (Exception ex)
         {
+            IsNoTunActive = false;
             return (false, $"启动 EasyTier 失败: {ex.Message}");
         }
     }
 
-    public void StopEasyTier()
+    public void StopEasyTier(bool killExistingAll = false)
     {
         try
         {
@@ -96,6 +154,16 @@ public sealed class EasyTierHelper : IDisposable
         }
         catch { }
         _proc = null;
+
+        if (killExistingAll)
+        {
+            foreach (var p in Process.GetProcessesByName("easytier-core"))
+            {
+                try { p.Kill(true); p.Dispose(); } catch { }
+            }
+            Thread.Sleep(250);
+        }
+        IsNoTunActive = false;
     }
 
     public void Dispose() => StopEasyTier();
