@@ -280,8 +280,8 @@ public sealed class HostController : IDisposable
         }
         if (locked && _clientConnected)
         {
-            InputBlocker.EnableLock();
-            EmitLog("已锁定本机物理键鼠（仅允许平板控制，紧急解锁：Ctrl+Alt+Shift+U）");
+            var (_, msg) = InputBlocker.EnableLock();
+            EmitLog(msg);
         }
         else if (!locked)
         {
@@ -436,8 +436,8 @@ public sealed class HostController : IDisposable
             }
             if (Settings.TabletOnlyInputOnConnect)
             {
-                InputBlocker.EnableLock();
-                EmitLog("已锁定本机物理键鼠（仅允许平板控制，紧急解锁：Ctrl+Alt+Shift+U）");
+                var (_, lMsg) = InputBlocker.EnableLock();
+                EmitLog(lMsg);
             }
 
             EmitLog($"平板已连接: {deviceName} ({remoteIpStr}, {(_isRemoteLink ? "远程模式" : "局域网模式")})");

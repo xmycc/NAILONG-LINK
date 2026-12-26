@@ -20,7 +20,7 @@
                     <Image Source="pack://application:,,,/Assets/nailong_256.png" Width="38" Height="38" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="NAILONG LINK" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentGold}"/>
-                        <TextBlock Text="无线低延迟副屏主机" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                        <TextBlock Text="无线低延迟副屏主机 · v1.0.1" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
                     </StackPanel>
                 </StackPanel>
 
@@ -349,7 +349,11 @@
                             </StackPanel>
                             <CheckBox x:Name="ChkTabletOnlyInput" Content="连接时仅通过平板控制键盘鼠标（锁定本机物理键鼠，紧急解锁：Ctrl+Alt+Shift+U）" Checked="ControlPolicy_Changed" Unchecked="ControlPolicy_Changed"/>
                             <CheckBox x:Name="ChkAllowVirtualKeyboard" Content="允许连接时平板呼出虚拟键盘（支持中文输入法、Ctrl/Alt/Win 组合键及全键盘面板）" Checked="ControlPolicy_Changed" Unchecked="ControlPolicy_Changed"/>
-                            <TextBlock Text="提示：熄屏与本机键鼠锁定会在平板断开连接、程序退出或按下 Ctrl+Alt+Shift+U 时立即自动恢复。" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button x:Name="BtnTestControlPolicy" Style="{StaticResource GhostBtn}" Content="测试当前熄屏/屏保与锁键鼠 (5秒自动恢复)" Click="BtnTestControlPolicy_Click" Margin="0,0,10,0"/>
+                                <Button Style="{StaticResource DangerBtn}" Content="立即恢复" Click="BtnRestoreNow_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="提示：熄屏与本机键鼠锁定会在平板断开连接、程序退出或按下 Ctrl+Alt+Shift+U 时立即自动恢复。" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,8,0,0" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 

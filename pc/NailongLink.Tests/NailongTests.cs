@@ -341,4 +341,41 @@ public class NailongTests
         inj.HandleBinaryEvent([4, 0, 0x41, 0, 2]);
         inj.HandleBinaryEvent([5, 0, 2, (byte)'h', (byte)'i']);
     }
+
+    [Fact]
+    public void DisplayConfigStructs_HaveExactWin32SizesAndShiftOrigin()
+    {
+        // Exact x64/x86 Win32 ABI sizes from Windows SDK wingdi.h
+        Assert.Equal(72, HostScreenGuardService.DisplayConfigPathInfoSize);
+        Assert.Equal(64, HostScreenGuardService.DisplayConfigModeInfoSize);
+
+        // Shifting secondary virtual monitor at (2560, 0) -> (0, 0) must preserve width/height/pixelFormat
+        var mode = HostScreenGuardService.CreateSourceModeForTest(2560, 1600, 4, 2560, -120);
+        HostScreenGuardService.ShiftSourceModeToOrigin(ref mode);
+        var fields = HostScreenGuardService.ReadSourceModeFields(mode);
+        Assert.Equal(2560u, fields.Width);
+        Assert.Equal(1600u, fields.Height);
+        Assert.Equal(4u, fields.PixelFormat);
+        Assert.Equal(0, fields.PosX);
+        Assert.Equal(0, fields.PosY);
+    }
+
+    [Fact]
+    public void LocalInputBlocker_StartStopLifecycleDoesNotHangOrLeak()
+    {
+        using var blocker = new LocalInputBlockerService();
+        var res = blocker.EnableLock();
+        // Either succeeds (interactive desktop) or cleanly reports Win32 error (headless sandbox), never hangs!
+        if (res.Ok)
+        {
+            Assert.True(blocker.IsLocked);
+        }
+        else
+        {
+            Assert.False(blocker.IsLocked);
+            Assert.Contains("失败", res.Message);
+        }
+        blocker.DisableLock();
+        Assert.False(blocker.IsLocked);
+    }
 }

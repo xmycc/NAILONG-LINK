@@ -38,6 +38,8 @@ public sealed class LocalInputBlockerService : IDisposable
     private ManualResetEventSlim? _readyEvent;
 
     private volatile bool _isLocked;
+    private int _kbError;
+    private int _mouseError;
     private bool _ctrlDown;
     private bool _altDown;
     private bool _shiftDown;
@@ -68,14 +70,16 @@ public sealed class LocalInputBlockerService : IDisposable
         return (true, false);
     }
 
-    public void EnableLock()
+    public (bool Ok, string Message) EnableLock()
     {
         lock (_lock)
         {
-            if (_isLocked) return;
+            if (_isLocked) return (true, "本机物理键鼠已处于锁定状态");
             _ctrlDown = false;
             _altDown = false;
             _shiftDown = false;
+            _kbError = 0;
+            _mouseError = 0;
             _isLocked = true;
 
             _readyEvent = new ManualResetEventSlim(false);
@@ -85,7 +89,25 @@ public sealed class LocalInputBlockerService : IDisposable
                 Name = "NailongInputBlocker"
             };
             _hookThread.Start();
-            _readyEvent.Wait(2000);
+            bool signaled = _readyEvent.Wait(2000);
+
+            if (!signaled || _kbHook == IntPtr.Zero || _mouseHook == IntPtr.Zero)
+            {
+                int kbErr = _kbError;
+                int mErr = _mouseError;
+                _isLocked = false;
+                uint tid = _hookThreadId;
+                var t = _hookThread;
+                _hookThread = null;
+                _hookThreadId = 0;
+                if (tid != 0) PostThreadMessage(tid, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                try { t?.Join(500); } catch { }
+                _readyEvent?.Dispose();
+                _readyEvent = null;
+                return (false, $"安装低级键鼠钩子失败 (KB={kbErr}, Mouse={mErr}, Signaled={signaled})");
+            }
+
+            return (true, "已锁定本机物理键鼠（仅允许平板控制，紧急解锁：Ctrl+Alt+Shift+U）");
         }
     }
 
@@ -119,18 +141,36 @@ public sealed class LocalInputBlockerService : IDisposable
     private void HookThreadMain()
     {
         _hookThreadId = GetCurrentThreadId();
+        // Force creation of this thread's message queue BEFORE signaling _readyEvent so PostThreadMessage(WM_QUIT) never races!
+        PeekMessage(out _, IntPtr.Zero, 0, 0, 0);
+
         _kbProc = KeyboardHookCallback;
         _mouseProc = MouseHookCallback;
 
-        IntPtr hMod = GetModuleHandle(null);
-        _kbHook = SetWindowsHookEx(WH_KEYBOARD_LL, _kbProc, hMod, 0);
-        _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, hMod, 0);
+        // Global WH_KEYBOARD_LL / WH_MOUSE_LL hooks work best with hMod = IntPtr.Zero; fallback to GetModuleHandle(null)
+        _kbHook = SetWindowsHookEx(WH_KEYBOARD_LL, _kbProc, IntPtr.Zero, 0);
+        if (_kbHook == IntPtr.Zero)
+        {
+            _kbHook = SetWindowsHookEx(WH_KEYBOARD_LL, _kbProc, GetModuleHandle(null), 0);
+            if (_kbHook == IntPtr.Zero) _kbError = Marshal.GetLastWin32Error();
+        }
+
+        _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, IntPtr.Zero, 0);
+        if (_mouseHook == IntPtr.Zero)
+        {
+            _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, _mouseProc, GetModuleHandle(null), 0);
+            if (_mouseHook == IntPtr.Zero) _mouseError = Marshal.GetLastWin32Error();
+        }
+
         _readyEvent?.Set();
 
-        while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+        if (_kbHook != IntPtr.Zero && _mouseHook != IntPtr.Zero)
         {
-            TranslateMessage(ref msg);
-            DispatchMessage(ref msg);
+            while (GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+            {
+                TranslateMessage(ref msg);
+                DispatchMessage(ref msg);
+            }
         }
 
         if (_kbHook != IntPtr.Zero) { UnhookWindowsHookEx(_kbHook); _kbHook = IntPtr.Zero; }
@@ -235,6 +275,7 @@ public sealed class LocalInputBlockerService : IDisposable
     [DllImport("user32.dll", SetLastError = true)] private static extern bool UnhookWindowsHookEx(IntPtr hhk);
     [DllImport("user32.dll")] private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
+    [DllImport("user32.dll")] private static extern bool PeekMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax, uint wRemoveMsg);
     [DllImport("user32.dll")] private static extern bool TranslateMessage(ref MSG lpMsg);
     [DllImport("user32.dll")] private static extern IntPtr DispatchMessage(ref MSG lpMsg);
     [DllImport("user32.dll")] private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);

@@ -374,6 +374,45 @@ public partial class MainWindow : Window
         _ctrl.SetAllowVirtualKeyboard(ChkAllowVirtualKeyboard.IsChecked == true);
     }
 
+    private void BtnRestoreNow_Click(object sender, RoutedEventArgs e)
+    {
+        _ctrl.RestoreHostControlAndScreen();
+    }
+
+    private async void BtnTestControlPolicy_Click(object sender, RoutedEventArgs e)
+    {
+        var mode = (CmbHostScreenAction.SelectedItem as ComboBoxItem)?.Tag as string ?? "none";
+        bool lockInput = ChkTabletOnlyInput.IsChecked == true;
+        if (mode == "none" && !lockInput)
+        {
+            System.Windows.MessageBox.Show("请先选择“熄灭本机屏幕 / 进入本机屏保”或勾选“仅通过平板控制键鼠”，再点击测试。", "NAILONG LINK");
+            return;
+        }
+
+        BtnTestControlPolicy.IsEnabled = false;
+        BtnTestControlPolicy.Content = "测试中（5 秒后自动恢复，或按 Ctrl+Alt+Shift+U）...";
+        try
+        {
+            if (mode != "none")
+            {
+                var (_, sMsg) = _ctrl.ScreenGuard.ApplyMode(mode, _ctrl.Settings.ManualDisplayDevice, isVirtualDisplay: false);
+                AppendLog($"[自测] {sMsg}");
+            }
+            if (lockInput)
+            {
+                var (_, lMsg) = _ctrl.InputBlocker.EnableLock();
+                AppendLog($"[自测] {lMsg}");
+            }
+            await Task.Delay(5000);
+        }
+        finally
+        {
+            _ctrl.RestoreHostControlAndScreen();
+            BtnTestControlPolicy.Content = "测试当前熄屏/屏保与锁键鼠 (5秒自动恢复)";
+            BtnTestControlPolicy.IsEnabled = true;
+        }
+    }
+
     private void RunHelperScript(string scriptName, string fallbackMsg)
     {
         var path = Path.Combine(AppContext.BaseDirectory, "scripts", scriptName);

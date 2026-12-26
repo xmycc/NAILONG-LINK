@@ -1,3 +1,4 @@
+using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using NailongLink.Host.Views;
@@ -7,9 +8,9 @@ namespace NailongLink.Host.Services;
 /// <summary>
 /// Controls host physical screen state while a tablet is connected:
 /// - "none": normal
-/// - "turn_off": prefers Windows CCD SetDisplayConfig to genuinely disable physical monitor paths
-///   while keeping the Parsec virtual display active (never wakes on tablet SendInput!); falls back
-///   to WDA_EXCLUDEFROMCAPTURE pure-black overlay + SC_MONITORPOWER when mirroring.
+/// - "turn_off": prefers Windows CCD SetDisplayConfig (with blittable 72B/64B structs and (0,0) origin shift)
+///   to genuinely disable physical monitor paths while keeping the Parsec virtual display active; falls back
+///   to a click-through, WDA_EXCLUDEFROMCAPTURE pure-black overlay when mirroring or if CCD rejects.
 /// - "screensaver": OLED-safe drifting NAILONG LINK clock overlay excluded from DXGI capture.
 /// </summary>
 public sealed class HostScreenGuardService : IDisposable
@@ -19,10 +20,13 @@ public sealed class HostScreenGuardService : IDisposable
     private DISPLAYCONFIG_PATH_INFO[]? _savedPaths;
     private DISPLAYCONFIG_MODE_INFO[]? _savedModes;
     private bool _topologyModified;
-    private bool _monitorPowerOffSent;
     private bool _executionStateHeld;
 
     public string CurrentMode { get; private set; } = "none";
+
+    // Exposed internal sizes for strict P/Invoke layout unit testing
+    public static int DisplayConfigPathInfoSize => Marshal.SizeOf<DISPLAYCONFIG_PATH_INFO>();
+    public static int DisplayConfigModeInfoSize => Marshal.SizeOf<DISPLAYCONFIG_MODE_INFO>();
 
     public static string NormalizeMode(string? mode) => mode?.ToLowerInvariant() switch
     {
@@ -50,6 +54,42 @@ public sealed class HostScreenGuardService : IDisposable
         return allScreens.ToList();
     }
 
+    /// <summary>
+    /// Pure blittable helper that shifts a DISPLAYCONFIG_SOURCE_MODE (infoType == 1) to origin (0,0)
+    /// while preserving width, height, and pixelFormat.
+    /// Layout of DISPLAYCONFIG_SOURCE_MODE inside modeData:
+    ///   offset 0:  uint width
+    ///   offset 4:  uint height
+    ///   offset 8:  uint pixelFormat
+    ///   offset 12: int position.x
+    ///   offset 16: int position.y
+    /// </summary>
+    public static void ShiftSourceModeToOrigin(ref DISPLAYCONFIG_MODE_INFO mode)
+    {
+        if (mode.infoType != DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE) return;
+        mode.d1 &= 0x00000000FFFFFFFFUL; // Preserve pixelFormat (bytes 8..11), zero position.x (bytes 12..15)
+        mode.d2 &= 0xFFFFFFFF00000000UL; // Zero position.y (bytes 16..19), preserve upper bytes
+    }
+
+    /// <summary>Helper for unit testing DISPLAYCONFIG_SOURCE_MODE layout round-trips.</summary>
+    public static (uint Width, uint Height, uint PixelFormat, int PosX, int PosY) ReadSourceModeFields(DISPLAYCONFIG_MODE_INFO mode)
+    {
+        uint width = (uint)(mode.d0 & 0xFFFFFFFFUL);
+        uint height = (uint)(mode.d0 >> 32);
+        uint pixelFormat = (uint)(mode.d1 & 0xFFFFFFFFUL);
+        int posX = unchecked((int)(mode.d1 >> 32));
+        int posY = unchecked((int)(mode.d2 & 0xFFFFFFFFUL));
+        return (width, height, pixelFormat, posX, posY);
+    }
+
+    public static DISPLAYCONFIG_MODE_INFO CreateSourceModeForTest(uint width, uint height, uint pixelFormat, int posX, int posY) => new()
+    {
+        infoType = DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE,
+        d0 = width | ((ulong)height << 32),
+        d1 = pixelFormat | ((ulong)(uint)posX << 32),
+        d2 = (uint)posY
+    };
+
     public (bool Ok, string Message) ApplyMode(string mode, string activeStreamDeviceName, bool isVirtualDisplay)
     {
         mode = NormalizeMode(mode);
@@ -59,54 +99,52 @@ public sealed class HostScreenGuardService : IDisposable
             return (true, "已恢复本机屏幕正常显示");
         }
 
+        // Snapshot and close previous overlays OUTSIDE _lock before dispatching to UI thread (prevents deadlocks!)
+        var oldOverlays = TakeOverlays();
+        CloseOverlaysOnUi(oldOverlays);
+
+        bool needRestoreTopology;
         lock (_lock)
         {
-            // Clear previous overlays cleanly before switching mode
-            CloseOverlaysLocked();
-            if (mode == "screensaver" && _topologyModified)
-            {
-                RestoreTopologyLocked();
-            }
-
+            needRestoreTopology = (mode == "screensaver" && _topologyModified);
+            if (needRestoreTopology) RestoreTopologyLocked();
             HoldSystemAwakeLocked();
             CurrentMode = mode;
+        }
 
-            if (mode == "turn_off")
+        if (mode == "turn_off")
+        {
+            if (isVirtualDisplay && !string.IsNullOrEmpty(activeStreamDeviceName) && Screen.AllScreens.Length > 1)
             {
-                if (isVirtualDisplay && !string.IsNullOrEmpty(activeStreamDeviceName) && Screen.AllScreens.Length > 1)
+                var (ccdOk, ccdErr) = TryDisablePhysicalPathsExcept(activeStreamDeviceName);
+                if (ccdOk)
                 {
-                    if (TryDisablePhysicalPathsExcept(activeStreamDeviceName))
-                    {
-                        return (true, "已熄灭本机物理屏幕（仅保留虚拟副屏输出）");
-                    }
+                    return (true, $"已通过 SetDisplayConfig 熄灭本机物理屏幕（仅保留虚拟副屏 {activeStreamDeviceName}）");
                 }
-
-                // Fallback: WDA_EXCLUDEFROMCAPTURE blackout overlay + SC_MONITORPOWER off hint
-                ShowOverlaysLocked(HostOverlayMode.Blackout, activeStreamDeviceName, isVirtualDisplay);
-                PostMessage(new IntPtr(0xFFFF) /*HWND_BROADCAST*/, 0x0112 /*WM_SYSCOMMAND*/, new IntPtr(0xF170 /*SC_MONITORPOWER*/), new IntPtr(2));
-                _monitorPowerOffSent = true;
-                return (true, "已切换本机纯黑熄屏保护（镜像/硬件限制自动兜底）");
+                ShowOverlays(HostOverlayMode.Blackout, activeStreamDeviceName, isVirtualDisplay);
+                return (true, $"硬件熄屏返回 {ccdErr}，已切换 WDA_EXCLUDEFROMCAPTURE 纯黑熄屏遮罩");
             }
 
-            // Screensaver mode
-            ShowOverlaysLocked(HostOverlayMode.Screensaver, activeStreamDeviceName, isVirtualDisplay);
-            return (true, "已进入 NAILONG LINK 本机屏保");
+            // Mirror / single-monitor mode: pure-black click-through overlay excluded from DXGI capture
+            // (never breaks capture or wakes up on tablet input!)
+            ShowOverlays(HostOverlayMode.Blackout, activeStreamDeviceName, isVirtualDisplay);
+            return (true, "已切换本机纯黑熄屏遮罩（镜像/单屏模式，DXGI 抓屏不可见且点击穿透）");
         }
+
+        ShowOverlays(HostOverlayMode.Screensaver, activeStreamDeviceName, isVirtualDisplay);
+        return (true, "已进入 NAILONG LINK 本机屏保（漂移时钟，DXGI 抓屏不可见）");
     }
 
     public void Restore()
     {
+        var oldOverlays = TakeOverlays();
+        CloseOverlaysOnUi(oldOverlays);
+
         lock (_lock)
         {
-            CloseOverlaysLocked();
             if (_topologyModified)
             {
                 RestoreTopologyLocked();
-            }
-            if (_monitorPowerOffSent)
-            {
-                PostMessage(new IntPtr(0xFFFF), 0x0112, new IntPtr(0xF170), new IntPtr(-1));
-                _monitorPowerOffSent = false;
             }
             ReleaseSystemAwakeLocked();
             CurrentMode = "none";
@@ -115,7 +153,18 @@ public sealed class HostScreenGuardService : IDisposable
 
     public void Dispose() => Restore();
 
-    private void ShowOverlaysLocked(HostOverlayMode overlayMode, string activeStreamDeviceName, bool isVirtualDisplay)
+    private List<HostScreensaverWindow> TakeOverlays()
+    {
+        lock (_lock)
+        {
+            if (_overlays.Count == 0) return [];
+            var list = _overlays.ToList();
+            _overlays.Clear();
+            return list;
+        }
+    }
+
+    private void ShowOverlays(HostOverlayMode overlayMode, string activeStreamDeviceName, bool isVirtualDisplay)
     {
         var app = System.Windows.Application.Current;
         if (app == null) return;
@@ -134,22 +183,27 @@ public sealed class HostScreenGuardService : IDisposable
 
         if (boundsList.Count == 0) return;
 
+        // Dispatch WITHOUT holding _lock so UI thread never deadlocks with TCP thread
+        var created = new List<HostScreensaverWindow>();
         app.Dispatcher.Invoke(() =>
         {
             foreach (var rect in boundsList)
             {
                 var win = new HostScreensaverWindow(rect, overlayMode);
-                _overlays.Add(win);
+                created.Add(win);
                 win.Show();
             }
         });
+
+        lock (_lock)
+        {
+            _overlays.AddRange(created);
+        }
     }
 
-    private void CloseOverlaysLocked()
+    private static void CloseOverlaysOnUi(List<HostScreensaverWindow> toClose)
     {
-        if (_overlays.Count == 0) return;
-        var toClose = _overlays.ToList();
-        _overlays.Clear();
+        if (toClose.Count == 0) return;
         var app = System.Windows.Application.Current;
         if (app == null) return;
         try
@@ -165,62 +219,80 @@ public sealed class HostScreenGuardService : IDisposable
         catch { }
     }
 
-    private bool TryDisablePhysicalPathsExcept(string keepDeviceName)
+    private (bool Ok, string Error) TryDisablePhysicalPathsExcept(string keepDeviceName)
     {
-        try
+        lock (_lock)
         {
-            if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount) != 0)
-                return false;
-            var paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
-            var modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
-            if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero) != 0)
-                return false;
-
-            // Find source device name (e.g. \\.\DISPLAY1) for each active path
-            var keepIndices = new List<int>();
-            var disableIndices = new List<int>();
-            for (int i = 0; i < pathCount; i++)
+            try
             {
-                var srcName = GetSourceGdiDeviceName(paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id);
-                if (string.Equals(srcName, keepDeviceName, StringComparison.OrdinalIgnoreCase))
-                    keepIndices.Add(i);
-                else
-                    disableIndices.Add(i);
+                int szRet = GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, out uint pathCount, out uint modeCount);
+                if (szRet != 0) return (false, $"GetDisplayConfigBufferSizes={szRet}");
+
+                var paths = new DISPLAYCONFIG_PATH_INFO[pathCount];
+                var modes = new DISPLAYCONFIG_MODE_INFO[modeCount];
+                int qRet = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, ref pathCount, paths, ref modeCount, modes, IntPtr.Zero);
+                if (qRet != 0) return (false, $"QueryDisplayConfig={qRet}");
+
+                var keepIndices = new List<int>();
+                var disableIndices = new List<int>();
+                for (int i = 0; i < pathCount; i++)
+                {
+                    var srcName = GetSourceGdiDeviceName(paths[i].sourceInfo.adapterId, paths[i].sourceInfo.id);
+                    if (string.Equals(srcName, keepDeviceName, StringComparison.OrdinalIgnoreCase))
+                        keepIndices.Add(i);
+                    else
+                        disableIndices.Add(i);
+                }
+
+                if (keepIndices.Count == 0) return (false, $"未找到虚拟副屏路径({keepDeviceName})");
+                if (disableIndices.Count == 0) return (false, "无可关闭的物理显示路径");
+
+                // Save original topology before mutating!
+                var savedPaths = paths.Take((int)pathCount).ToArray();
+                var savedModes = modes.Take((int)modeCount).ToArray();
+
+                var modifiedPaths = paths.Take((int)pathCount).ToArray();
+                var modifiedModes = modes.Take((int)modeCount).ToArray();
+
+                // Deactivate non-streamed physical paths and invalidate their mode indices
+                foreach (int idx in disableIndices)
+                {
+                    modifiedPaths[idx].flags &= ~DISPLAYCONFIG_PATH_ACTIVE;
+                    modifiedPaths[idx].sourceInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+                    modifiedPaths[idx].targetInfo.modeInfoIdx = DISPLAYCONFIG_PATH_MODE_IDX_INVALID;
+                }
+
+                // CRITICAL: Windows requires at least one active source mode at (0,0)!
+                // Shift the kept virtual display's source mode to origin (0,0).
+                foreach (int idx in keepIndices)
+                {
+                    uint smIdx = modifiedPaths[idx].sourceInfo.modeInfoIdx;
+                    if (smIdx != DISPLAYCONFIG_PATH_MODE_IDX_INVALID && smIdx < modifiedModes.Length)
+                    {
+                        ShiftSourceModeToOrigin(ref modifiedModes[smIdx]);
+                        break;
+                    }
+                }
+
+                int r = SetDisplayConfig(
+                    (uint)modifiedPaths.Length, modifiedPaths,
+                    (uint)modifiedModes.Length, modifiedModes,
+                    SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
+
+                if (r == 0)
+                {
+                    _savedPaths = savedPaths;
+                    _savedModes = savedModes;
+                    _topologyModified = true;
+                    return (true, "");
+                }
+
+                return (false, $"SetDisplayConfig={r}");
             }
-
-            if (keepIndices.Count == 0 || disableIndices.Count == 0)
-                return false;
-
-            // Save original topology before mutating!
-            _savedPaths = paths.Take((int)pathCount).ToArray();
-            _savedModes = modes.Take((int)modeCount).ToArray();
-
-            var modifiedPaths = paths.Take((int)pathCount).ToArray();
-            foreach (int idx in disableIndices)
+            catch (Exception ex)
             {
-                modifiedPaths[idx].flags &= ~DISPLAYCONFIG_PATH_ACTIVE;
+                return (false, ex.Message);
             }
-
-            int r = SetDisplayConfig(
-                (uint)modifiedPaths.Length, modifiedPaths,
-                (uint)_savedModes.Length, _savedModes,
-                SDC_APPLY | SDC_USE_SUPPLIED_DISPLAY_CONFIG | SDC_ALLOW_CHANGES);
-
-            if (r == 0)
-            {
-                _topologyModified = true;
-                return true;
-            }
-
-            _savedPaths = null;
-            _savedModes = null;
-            return false;
-        }
-        catch
-        {
-            _savedPaths = null;
-            _savedModes = null;
-            return false;
         }
     }
 
@@ -281,9 +353,11 @@ public sealed class HostScreenGuardService : IDisposable
         _executionStateHeld = false;
     }
 
-    #region Native CCD & Power APIs
+    #region Native CCD & Power APIs (strictly blittable exact-size structs)
     private const uint QDC_ONLY_ACTIVE_PATHS = 0x00000002;
     private const uint DISPLAYCONFIG_PATH_ACTIVE = 0x00000001;
+    private const uint DISPLAYCONFIG_PATH_MODE_IDX_INVALID = 0xFFFFFFFF;
+    private const uint DISPLAYCONFIG_MODE_INFO_TYPE_SOURCE = 1;
     private const uint SDC_APPLY = 0x00000080;
     private const uint SDC_ALLOW_CHANGES = 0x00000400;
     private const uint SDC_USE_SUPPLIED_DISPLAY_CONFIG = 0x00000020;
@@ -292,13 +366,13 @@ public sealed class HostScreenGuardService : IDisposable
     private const uint ES_SYSTEM_REQUIRED = 0x00000001;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct LUID { public uint LowPart; public int HighPart; }
+    public struct LUID { public uint LowPart; public int HighPart; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DISPLAYCONFIG_RATIONAL { public uint Numerator; public uint Denominator; }
+    public struct DISPLAYCONFIG_RATIONAL { public uint Numerator; public uint Denominator; }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DISPLAYCONFIG_PATH_SOURCE_INFO
+    public struct DISPLAYCONFIG_PATH_SOURCE_INFO
     {
         public LUID adapterId;
         public uint id;
@@ -307,7 +381,7 @@ public sealed class HostScreenGuardService : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DISPLAYCONFIG_PATH_TARGET_INFO
+    public struct DISPLAYCONFIG_PATH_TARGET_INFO
     {
         public LUID adapterId;
         public uint id;
@@ -317,26 +391,30 @@ public sealed class HostScreenGuardService : IDisposable
         public uint scaling;
         public DISPLAYCONFIG_RATIONAL refreshRate;
         public uint scanLineOrdering;
-        public bool targetAvailable;
+        public int targetAvailable; // Win32 BOOL is 4 bytes
         public uint statusFlags;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DISPLAYCONFIG_PATH_INFO
+    public struct DISPLAYCONFIG_PATH_INFO
     {
-        public DISPLAYCONFIG_PATH_SOURCE_INFO sourceInfo;
-        public DISPLAYCONFIG_PATH_TARGET_INFO targetInfo;
-        public uint flags;
+        public DISPLAYCONFIG_PATH_SOURCE_INFO sourceInfo; // 20 bytes
+        public DISPLAYCONFIG_PATH_TARGET_INFO targetInfo; // 48 bytes
+        public uint flags;                                // 4 bytes => total 72 bytes
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DISPLAYCONFIG_MODE_INFO
+    public struct DISPLAYCONFIG_MODE_INFO
     {
-        public uint infoType;
-        public uint id;
-        public LUID adapterId;
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 48)]
-        public byte[] modeData;
+        public uint infoType;  // 4 bytes
+        public uint id;        // 4 bytes
+        public LUID adapterId; // 8 bytes
+        public ulong d0;       // 8 bytes (modeData[0..7])
+        public ulong d1;       // 8 bytes (modeData[8..15])
+        public ulong d2;       // 8 bytes (modeData[16..23])
+        public ulong d3;       // 8 bytes (modeData[24..31])
+        public ulong d4;       // 8 bytes (modeData[32..39])
+        public ulong d5;       // 8 bytes (modeData[40..47]) => total 64 bytes, 100% blittable!
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -364,8 +442,6 @@ public sealed class HostScreenGuardService : IDisposable
     private static extern int SetDisplayConfig(uint numPathArrayElements, [In] DISPLAYCONFIG_PATH_INFO[]? pathArray, uint numModeInfoArrayElements, [In] DISPLAYCONFIG_MODE_INFO[]? modeInfoArray, uint flags);
     [DllImport("user32.dll")]
     private static extern int DisplayConfigGetDeviceInfo(ref DISPLAYCONFIG_SOURCE_DEVICE_NAME requestPacket);
-    [DllImport("user32.dll")]
-    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
     [DllImport("kernel32.dll")]
     private static extern uint SetThreadExecutionState(uint esFlags);
     #endregion
