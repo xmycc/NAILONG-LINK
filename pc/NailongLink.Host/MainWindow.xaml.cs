@@ -68,7 +68,7 @@ public partial class MainWindow : Window
             _ => 0
         };
 
-        EtExeBox.Text = _ctrl.Settings.EasyTierExePath;
+        EtExeBox.Text = EasyTierHelper.ResolveBundledExePath(_ctrl.Settings.EasyTierExePath);
         EtNameBox.Text = _ctrl.Settings.EasyTierNetworkName;
         EtSecretBox.Text = _ctrl.Settings.EasyTierNetworkSecret;
         EtPeerBox.Text = _ctrl.Settings.EasyTierPeer;
@@ -265,6 +265,19 @@ public partial class MainWindow : Window
         var (ok, msg) = _ctrl.EasyTier.StartEasyTier(_ctrl.Settings.EasyTierExePath, _ctrl.Settings.EasyTierNetworkName, _ctrl.Settings.EasyTierNetworkSecret, _ctrl.Settings.EasyTierPeer);
         System.Windows.MessageBox.Show(msg, "NAILONG LINK", MessageBoxButton.OK, ok ? MessageBoxImage.Information : MessageBoxImage.Warning);
         RefreshAllState();
+        if (ok)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(2200);
+                Dispatcher.Invoke(() =>
+                {
+                    RefreshNetworkPage();
+                    RefreshPairingQr();
+                    RefreshAllState();
+                });
+            });
+        }
     }
 
     private void BtnStopEasyTier_Click(object sender, RoutedEventArgs e)

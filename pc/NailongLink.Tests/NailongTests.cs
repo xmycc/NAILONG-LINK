@@ -378,4 +378,20 @@ public class NailongTests
         blocker.DisableLock();
         Assert.False(blocker.IsLocked);
     }
+
+    [Fact]
+    public void EasyTierHelper_GeneratesValidCredentialsAndResolvesMissingPath()
+    {
+        var (name1, sec1) = EasyTierHelper.GenerateRandomCredentials();
+        var (name2, sec2) = EasyTierHelper.GenerateRandomCredentials();
+        Assert.StartsWith("nailong-", name1);
+        Assert.Equal(16, name1.Length);
+        Assert.Equal(24, sec1.Length);
+        Assert.NotEqual(name1, name2);
+        Assert.NotEqual(sec1, sec2);
+
+        // Non-existent path returns gracefully without throwing
+        var resolved = EasyTierHelper.ResolveBundledExePath(@"C:\definitely\missing\easytier-core.exe");
+        Assert.False(string.IsNullOrEmpty(resolved));
+    }
 }
