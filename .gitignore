@@ -1,0 +1,17 @@
+# Build outputs & toolchains
+.toolchain/
+dist/
+**/bin/
+**/obj/
+**/build/
+**/.gradle/
+android/local.properties
+android/keystore/*.jks
+*.jks
+*.pfx
+.vs/
+.idea/
+Thumbs.db
+*.user
+*.suo
+*.log

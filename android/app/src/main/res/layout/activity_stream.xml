@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/streamRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:keepScreenOn="true">
+
+    <!-- Zero-copy hardware video surface -->
+    <SurfaceView
+        android:id="@+id/videoSurface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center" />
+
+    <!-- Pixel-aligned lossless RGB 4:4:4 static PNG crisp overlay (Code/Text mode) -->
+    <ImageView
+        android:id="@+id/crispOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_gravity="center"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
+        android:contentDescription="Crisp static overlay" />
+
+    <!-- Transparent custom InputConnection target for Huawei/Android IME + sticky chord modifiers -->
+    <com.nailong.link.ui.PcKeyboardInputView
+        android:id="@+id/pcKeyboardInput"
+        android:layout_width="1dp"
+        android:layout_height="1dp"
+        android:alpha="0"
+        android:background="@null"
+        android:imeOptions="flagNoExtractUi|flagNoFullscreen"
+        android:inputType="textMultiLine|textNoSuggestions" />
+
+    <!-- Connection status banner -->
+    <TextView
+        android:id="@+id/txtStatusBanner"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="@color/hud_bg"
+        android:paddingHorizontal="20dp"
+        android:paddingVertical="12dp"
+        android:text="正在连接 NAILONG LINK 主机..."
+        android:textColor="@color/accent_gold"
+        android:textSize="15sp" />
+
+    <!-- Toggleable Performance HUD -->
+    <TextView
+        android:id="@+id/txtPerfHud"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="12dp"
+        android:background="@color/hud_bg"
+        android:fontFamily="monospace"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="5dp"
+        android:text="FPS -- | RTT --ms | DEC --ms | -- Mbps"
+        android:textColor="#E8F5E9"
+        android:textSize="11sp"
+        android:visibility="visible" />
+
+    <!-- Bottom Keyboard Stack (Shortcut bar / Keyboard Accessory bar / Built-in PC QWERTY) -->
+    <LinearLayout
+        android:id="@+id/bottomKeyboardContainer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
+        <!-- Toggleable Virtual Shortcut Bar -->
+        <LinearLayout
+            android:id="@+id/shortcutBar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="6dp"
+            android:background="@color/hud_bg"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="4dp"
+            android:visibility="gone">
+
+            <Button android:id="@+id/keyEsc" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="46dp" android:text="Esc" android:textColor="#FFFFFF" android:textSize="12sp" />
+            <Button android:id="@+id/keyWin" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="46dp" android:text="Win" android:textColor="#FFFFFF" android:textSize="12sp" />
+            <Button android:id="@+id/keyCopy" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="56dp" android:text="Ctrl+C" android:textColor="#FFFFFF" android:textSize="12sp" />
+            <Button android:id="@+id/keyPaste" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="56dp" android:text="Ctrl+V" android:textColor="#FFFFFF" android:textSize="12sp" />
+            <Button android:id="@+id/keyAltTab" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="62dp" android:text="Alt+Tab" android:textColor="#FFFFFF" android:textSize="12sp" />
+            <Button android:id="@+id/keyIme" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="34dp" android:minWidth="56dp" android:text="键盘" android:textColor="@color/accent_gold" android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- Keyboard Accessory Bar (sticky Ctrl/Alt/Shift/Win + arrows + full QWERTY toggle) -->
+        <HorizontalScrollView
+            android:id="@+id/keyboardAccessoryBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#E612151E"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="6dp"
+                android:paddingVertical="3dp">
+
+                <Button android:id="@+id/accCtrl" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="46dp" android:text="Ctrl" android:textColor="#FFFFFF" android:textSize="12sp" />
+                <Button android:id="@+id/accAlt" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="42dp" android:text="Alt" android:textColor="#FFFFFF" android:textSize="12sp" />
+                <Button android:id="@+id/accShift" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:text="Shift" android:textColor="#FFFFFF" android:textSize="12sp" />
+                <Button android:id="@+id/accWin" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="44dp" android:text="Win" android:textColor="#FFFFFF" android:textSize="12sp" />
+
+                <Button android:id="@+id/accEsc" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="42dp" android:text="Esc" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accTab" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="42dp" android:text="Tab" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accBksp" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:text="Bksp" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accDel" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="42dp" android:text="Del" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accEnter" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:text="Enter" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accLeft" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="36dp" android:text="←" android:textColor="#FFFFFF" android:textSize="14sp" />
+                <Button android:id="@+id/accUp" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="36dp" android:text="↑" android:textColor="#FFFFFF" android:textSize="14sp" />
+                <Button android:id="@+id/accDown" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="36dp" android:text="↓" android:textColor="#FFFFFF" android:textSize="14sp" />
+                <Button android:id="@+id/accRight" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="36dp" android:text="→" android:textColor="#FFFFFF" android:textSize="14sp" />
+                <Button android:id="@+id/accHome" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:text="Home" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accEnd" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="42dp" android:text="End" android:textColor="#CBD5E1" android:textSize="12sp" />
+                <Button android:id="@+id/accToggleFullKb" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="58dp" android:text="全键盘" android:textColor="@color/accent_gold" android:textSize="12sp" />
+                <Button android:id="@+id/accHideKb" style="?android:attr/borderlessButtonStyle" android:layout_width="wrap_content" android:layout_height="36dp" android:minWidth="48dp" android:text="收起" android:textColor="#FF9E9E" android:textSize="12sp" />
+            </LinearLayout>
+        </HorizontalScrollView>
+
+        <!-- Built-in Compact PC QWERTY Keyboard Panel (populated dynamically in StreamActivity) -->
+        <LinearLayout
+            android:id="@+id/builtinPcKeyboard"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#EE0E1118"
+            android:orientation="vertical"
+            android:padding="6dp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Draggable translucent Floating Orb -->
+    <FrameLayout
+        android:id="@+id/floatingOrb"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical|end"
+        android:layout_marginEnd="14dp"
+        android:alpha="0.72"
+        android:background="@drawable/floating_orb_bg">
+
+        <ImageView
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:src="@drawable/ic_nailong_logo"
+            android:contentDescription="Menu" />
+    </FrameLayout>
+
+    <!-- Quick 1-tap Virtual Keyboard floating button -->
+    <FrameLayout
+        android:id="@+id/btnQuickKeyboard"
+        android:layout_width="44dp"
+        android:layout_height="44dp"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="18dp"
+        android:alpha="0.72"
+        android:background="@drawable/floating_orb_bg">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:text="⌨"
+            android:textColor="@color/accent_gold"
+            android:textSize="18sp" />
+    </FrameLayout>
+
+    <!-- Slide-out Control Drawer -->
+    <ScrollView
+        android:id="@+id/controlDrawer"
+        android:layout_width="320dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@color/drawer_bg"
+        android:padding="16dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="NAILONG LINK 控制"
+                    android:textColor="@color/accent_gold"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/btnCloseDrawer"
+                    style="?android:attr/borderlessButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:text="收起"
+                    android:textColor="@color/text_secondary" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnOpenVirtualKeyboard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="@color/accent_gold"
+                android:text="呼出虚拟键盘"
+                android:textColor="#12141A" />
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="画质场景预设" android:textColor="@color/text_secondary" android:textSize="12sp" />
+            <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:columnCount="2">
+                <Button android:id="@+id/presetCode" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="代码文字" android:textSize="12sp" />
+                <Button android:id="@+id/presetVideo" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="影音同步" android:textSize="12sp" />
+                <Button android:id="@+id/presetGame" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="游戏极速" android:textSize="12sp" />
+                <Button android:id="@+id/presetRemote" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="远程省流" android:textSize="12sp" />
+            </GridLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="副屏分辨率 (60Hz)" android:textColor="@color/text_secondary" android:textSize="12sp" />
+            <GridLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:columnCount="2">
+                <Button android:id="@+id/res2560" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="2560×1600" android:textSize="12sp" />
+                <Button android:id="@+id/res1920" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="1920×1200" android:textSize="12sp" />
+                <Button android:id="@+id/res1600" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="1600×1000" android:textSize="12sp" />
+                <Button android:id="@+id/res1280" android:layout_width="0dp" android:layout_columnWeight="1" android:layout_margin="2dp" android:text="1280×800" android:textSize="12sp" />
+            </GridLayout>
+
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="本机屏幕控制" android:textColor="@color/text_secondary" android:textSize="12sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
+                <Button android:id="@+id/hostScreenNormal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_margin="2dp" android:text="正常" android:textSize="11.5sp" />
+                <Button android:id="@+id/hostScreenOff" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_margin="2dp" android:text="熄屏" android:textSize="11.5sp" />
+                <Button android:id="@+id/hostScreenSaver" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_margin="2dp" android:text="屏保" android:textSize="11.5sp" />
+            </LinearLayout>
+
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swTabletOnlyInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:checked="false" android:text="仅平板控制键鼠（锁本机）" android:textColor="@color/text_primary" />
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swTouch" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="反向触控（模拟鼠标）" android:textColor="@color/text_primary" />
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swViewLock" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="防误触纯观看锁（三指长按解锁）" android:textColor="@color/text_primary" />
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swAudio" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="PC 声音串流" android:textColor="@color/text_primary" />
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swHud" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="true" android:text="性能监控 HUD" android:textColor="@color/text_primary" />
+            <com.google.android.material.switchmaterial.SwitchMaterial android:id="@+id/swShortcuts" android:layout_width="match_parent" android:layout_height="wrap_content" android:checked="false" android:text="虚拟快捷键条" android:textColor="@color/text_primary" />
+
+            <Button android:id="@+id/btnPushClipboard" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="发送平板剪贴板到电脑" />
+            <Button android:id="@+id/btnRefreshFrame" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="强制刷新画面 / 重连" />
+            <Button android:id="@+id/btnDisconnect" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:backgroundTint="#5A252B" android:text="断开返回首页" android:textColor="#FFDADA" />
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

@@ -1,0 +1,369 @@
+<Window x:Class="NailongLink.Host.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="NAILONG LINK"
+        Icon="pack://application:,,,/Assets/nailong.ico"
+        Width="1040" Height="700"
+        MinWidth="900" MinHeight="600"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgDark}">
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Sidebar -->
+        <Border Grid.Column="0" Background="{StaticResource BgSidebar}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Margin="18,22,18,18" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Image Source="pack://application:,,,/Assets/nailong_256.png" Width="38" Height="38" Margin="0,0,12,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="NAILONG LINK" FontSize="15" FontWeight="Bold" Foreground="{StaticResource AccentGold}"/>
+                        <TextBlock Text="无线低延迟副屏主机" FontSize="11" Foreground="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <StackPanel DockPanel.Dock="Bottom" Margin="14,10,14,16">
+                    <Border Background="#131722" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="10" Padding="12,10">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="#667085" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                <TextBlock x:Name="SidebarStatusText" Text="等待启动" FontSize="12" FontWeight="SemiBold"/>
+                            </StackPanel>
+                            <TextBlock x:Name="SidebarSubText" Text="TCP 24800 · UDP 24801" FontSize="10.5" Foreground="{StaticResource TextSecondary}" Margin="15,3,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <StackPanel Margin="4,6">
+                    <RadioButton x:Name="NavDashboard" Style="{StaticResource NavBtn}" Content="  总览与扫码配对" IsChecked="True" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavNetwork" Style="{StaticResource NavBtn}" Content="  网络与 VPN 兼容" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavRemote" Style="{StaticResource NavBtn}" Content="  远程零成本穿透" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavVdd" Style="{StaticResource NavBtn}" Content="  虚拟显示器管理" Checked="Nav_Checked"/>
+                    <RadioButton x:Name="NavSettings" Style="{StaticResource NavBtn}" Content="  信任设备与设置" Checked="Nav_Checked"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Main Content -->
+        <Grid Grid.Column="1" Margin="24,20">
+            <!-- Page 1: Dashboard & Pairing -->
+            <ScrollViewer x:Name="PageDashboard" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="总览与配对" FontSize="22" FontWeight="Bold"/>
+                            <TextBlock Text="用平板版 NAILONG LINK 扫描右侧二维码，即可自动配置局域网 + 远程多线路并安全绑定" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button x:Name="BtnToggleServer" Style="{StaticResource PrimaryBtn}" Content="停止服务" Click="BtnToggleServer_Click" Margin="0,0,8,0"/>
+                            <Button x:Name="BtnDisconnect" Style="{StaticResource DangerBtn}" Content="断开平板" Click="BtnDisconnect_Click" IsEnabled="False"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="16"/>
+                            <ColumnDefinition Width="0.95*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Status + Presets -->
+                        <StackPanel Grid.Column="0">
+                            <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+                                <StackPanel>
+                                    <TextBlock Text="实时状态" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,12"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,0,12">
+                                            <TextBlock Text="编码帧率 / 平板接收" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatFps" Text="0.0 / 0.0 FPS" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentGold}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="0" Grid.Column="1" Margin="0,0,0,12">
+                                            <TextBlock Text="实时码率" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatBitrate" Text="0.0 Mbps" FontSize="18" FontWeight="Bold" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="0" Grid.Column="2" Margin="0,0,0,12">
+                                            <TextBlock Text="RTT / 编码耗时" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatLatency" Text="0.0 / 0.0 ms" FontSize="18" FontWeight="Bold" Foreground="{StaticResource AccentGreen}" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="0">
+                                            <TextBlock Text="当前副屏 / 分辨率" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatDisplay" Text="待连接 (2560×1600)" FontSize="13" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="1">
+                                            <TextBlock Text="硬件编码器" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatEncoder" Text="待机" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Row="1" Grid.Column="2">
+                                            <TextBlock Text="无损补帧 / 丢包" FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                            <TextBlock x:Name="StatCrispLoss" Text="0 帧 / 0.0%" FontSize="13" FontWeight="SemiBold" Margin="0,2,0,0"/>
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Background="#131722" CornerRadius="7" Padding="10,7" Margin="0,12,0,10">
+                                        <TextBlock x:Name="StatClientInfo" Text="当前无平板连接 — 等待 HUAWEI MatePad Pro 接入" FontSize="12" Foreground="{StaticResource TextSecondary}"/>
+                                    </Border>
+                                    <WrapPanel>
+                                        <Button Style="{StaticResource GhostBtn}" Content="本机熄屏" Tag="turn_off" Click="HostScreenBtn_Click" Margin="0,0,6,0" Padding="10,5"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="本机屏保" Tag="screensaver" Click="HostScreenBtn_Click" Margin="0,0,6,0" Padding="10,5"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="恢复本机屏幕" Tag="none" Click="HostScreenBtn_Click" Margin="0,0,6,0" Padding="10,5"/>
+                                        <Button x:Name="BtnToggleLocalLock" Style="{StaticResource GhostBtn}" Content="仅平板键鼠: 关" Click="BtnToggleLocalLock_Click" Padding="10,5"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource Card}">
+                                <StackPanel>
+                                    <TextBlock Text="场景画质预设（一键切换）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                    <WrapPanel Margin="0,0,0,12">
+                                        <Button Style="{StaticResource GhostBtn}" Content="代码文字 (4:4:4静止无损)" Tag="code" Click="PresetBtn_Click" Margin="0,0,8,8"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="影音同步" Tag="video" Click="PresetBtn_Click" Margin="0,0,8,8"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="游戏极速 (零缓冲)" Tag="game" Click="PresetBtn_Click" Margin="0,0,8,8"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="远程省流 (ABR+FEC)" Tag="remote" Click="PresetBtn_Click" Margin="0,0,8,8"/>
+                                    </WrapPanel>
+                                    <TextBlock Text="目标分辨率（16:10 适配 MatePad Pro MRR-W29）" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,0,0,8"/>
+                                    <WrapPanel>
+                                        <Button Style="{StaticResource GhostBtn}" Content="2560×1600@60" Tag="2560x1600" Click="ResBtn_Click" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="1920×1200@60" Tag="1920x1200" Click="ResBtn_Click" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="1600×1000@60" Tag="1600x1000" Click="ResBtn_Click" Margin="0,0,8,0"/>
+                                        <Button Style="{StaticResource GhostBtn}" Content="1280×800@60" Tag="1280x800" Click="ResBtn_Click"/>
+                                    </WrapPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <!-- QR Pairing Card -->
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <StackPanel HorizontalAlignment="Center">
+                                <TextBlock Text="扫码配对" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                                <Border Background="White" CornerRadius="10" Padding="10" Width="210" Height="210">
+                                    <Image x:Name="QrImage" Stretch="Uniform"/>
+                                </Border>
+                                <TextBlock Text="6 位临时配对码（5 分钟有效）" FontSize="11.5" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" Margin="0,12,0,4"/>
+                                <TextBlock x:Name="PinText" Text="------" FontSize="28" FontWeight="Bold" Foreground="{StaticResource AccentGold}" HorizontalAlignment="Center"/>
+                                <TextBlock x:Name="EndpointsSummary" Text="正在探测物理网卡..." FontSize="11" Foreground="{StaticResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,12"/>
+                                <Button Style="{StaticResource GhostBtn}" Content="刷新二维码与配对码" Click="BtnRefreshQr_Click" HorizontalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Recent Logs -->
+                    <Border Style="{StaticResource Card}" Padding="14">
+                        <StackPanel>
+                            <TextBlock Text="运行日志" FontSize="13" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBox x:Name="LogBox" Height="115" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11.5" Background="#10131C" BorderThickness="0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Page 2: Network & Clash TUN -->
+            <ScrollViewer x:Name="PageNetwork" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="网络与 VPN (Clash / Mihomo TUN) 兼容" FontSize="22" FontWeight="Bold"/>
+                            <TextBlock Text="自动过滤 TUN/VPN 虚拟网卡与 198.18.x.x Fake-IP，避免局域网回包被劫持" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button Style="{StaticResource GhostBtn}" Content="刷新网卡" Click="BtnRefreshNet_Click" Margin="0,0,8,0"/>
+                            <Button Style="{StaticResource PrimaryBtn}" Content="一键放行防火墙" Click="BtnSetupFirewall_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="已识别网络地址（双栈 [::] 监听）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <ListBox x:Name="NetList" Background="Transparent" BorderThickness="0" MaxHeight="220">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#131722" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Border DockPanel.Dock="Left" Background="#252C3F" CornerRadius="5" Padding="7,3" Margin="0,0,10,0">
+                                                    <TextBlock Text="{Binding Badge}" FontSize="11" Foreground="{StaticResource AccentGold}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding Host}" FontSize="13.5" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                                <TextBlock Text="{Binding InterfaceName}" FontSize="11.5" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center"/>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <DockPanel Margin="0,0,0,8">
+                                <TextBlock Text="Clash / Mihomo TUN 分流规则（建议加入配置）" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="复制规则" Click="BtnCopyClashRule_Click"/>
+                            </DockPanel>
+                            <TextBox x:Name="ClashYamlBox" IsReadOnly="True" AcceptsReturn="True" Height="210" FontFamily="Consolas" FontSize="12" Background="#10131C" VerticalScrollBarVisibility="Auto"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Page 3: Remote P2P -->
+            <ScrollViewer x:Name="PageRemote" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="远程零成本穿透（EasyTier / Tailscale / IPv6）" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="无需公网 IP 或 VPS：推荐配合开源免费 EasyTier 或 Tailscale 异地组网，扫码自动纳入远程候选线路" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,16"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="组网状态检测" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <TextBlock x:Name="RemoteStatusText" Text="EasyTier: 未运行 | Tailscale: 未检测到" FontSize="13" Foreground="{StaticResource AccentGold}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="EasyTier 一键联动（免注册、端到端加密）" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="easytier-core.exe：" VerticalAlignment="Center" Margin="0,6"/>
+                                <DockPanel Grid.Row="0" Grid.Column="1" Margin="0,6">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource GhostBtn}" Content="浏览" Click="BtnBrowseEasyTier_Click" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="EtExeBox"/>
+                                </DockPanel>
+                                <TextBlock Grid.Row="1" Text="私有网络名 (Name)：" VerticalAlignment="Center" Margin="0,6"/>
+                                <TextBox Grid.Row="1" Grid.Column="1" x:Name="EtNameBox" Margin="0,6"/>
+                                <TextBlock Grid.Row="2" Text="私有密钥 (Secret)：" VerticalAlignment="Center" Margin="0,6"/>
+                                <TextBox Grid.Row="2" Grid.Column="1" x:Name="EtSecretBox" Margin="0,6"/>
+                                <TextBlock Grid.Row="3" Text="公共引导节点：" VerticalAlignment="Center" Margin="0,6"/>
+                                <TextBox Grid.Row="3" Grid.Column="1" x:Name="EtPeerBox" Margin="0,6"/>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button Style="{StaticResource PrimaryBtn}" Content="保存并启动 EasyTier" Click="BtnStartEasyTier_Click" Margin="0,0,8,0"/>
+                                <Button Style="{StaticResource DangerBtn}" Content="停止 EasyTier" Click="BtnStopEasyTier_Click" Margin="0,0,8,0"/>
+                                <Button Style="{StaticResource GhostBtn}" Content="复制平板端 EasyTier 参数" Click="BtnCopyEtClient_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="使用提示" FontSize="13.5" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondary}" FontSize="12.5" LineHeight="21">
+                                1. 若你电脑与平板已有 Tailscale 或公网 IPv6，本软件会自动识别并写入二维码，无需启动 EasyTier。&#10;
+                                2. 若使用 EasyTier，请在平板安装 EasyTier 官方 APK，填入相同的网络名与密钥即可与电脑直连（本机虚拟 IP 为 10.144.144.1）。&#10;
+                                3. 远程连接时会自动切换为动态码率 ABR + XOR FEC 抗丢包模式，并保持 AES-256-GCM 端到端加密。
+                            </TextBlock>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Page 4: Virtual Display -->
+            <ScrollViewer x:Name="PageVdd" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="虚拟显示器管理（Parsec VDD）" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="平板连入时自动创建独立扩展副屏，断开或程序异常退出自动销毁，彻底告别幽灵屏" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,16"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <DockPanel>
+                                <StackPanel>
+                                    <TextBlock Text="驱动状态" FontSize="14" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="VddStatusText" Text="正在检测..." FontSize="13" Foreground="{StaticResource AccentGold}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource PrimaryBtn}" Content="一键安装驱动并注册 16:10 分辨率" Click="BtnInstallVdd_Click" Margin="0,0,8,0"/>
+                                    <Button Style="{StaticResource GhostBtn}" Content="刷新状态" Click="BtnRefreshVdd_Click"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button Style="{StaticResource GhostBtn}" Content="测试挂载虚拟副屏" Click="BtnTestAddVdd_Click" Margin="0,0,8,0"/>
+                                <Button Style="{StaticResource DangerBtn}" Content="测试卸载虚拟副屏" Click="BtnTestRemoveVdd_Click"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <CheckBox x:Name="ChkUseVdd" Content="平板连入时自动创建并销毁 Parsec 虚拟副屏（推荐）" Checked="VddOption_Changed" Unchecked="VddOption_Changed"/>
+                            <TextBlock Text="若未安装驱动或需要镜像/抓取已有显示器，请选择：" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,10,0,6"/>
+                            <ComboBox x:Name="MonitorCombo" Width="360" HorizontalAlignment="Left" SelectionChanged="MonitorCombo_SelectionChanged"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Page 5: Trusted Devices & Settings -->
+            <ScrollViewer x:Name="PageSettings" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="信任设备与系统设置" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="仅允许已通过二维码/配对码绑定公钥指纹的设备连接，全程 TLS 1.3 + AES-256-GCM 加密" FontSize="12.5" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,16"/>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="已信任平板设备" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <ListBox x:Name="TrustedList" Background="Transparent" BorderThickness="0" MaxHeight="200">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#131722" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1" CornerRadius="7" Padding="12,8" Margin="0,0,0,6">
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource DangerBtn}" Content="移除信任" Tag="{Binding DeviceId}" Click="BtnRevokeDevice_Click" Padding="10,4"/>
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding DeviceName}" FontSize="13.5" FontWeight="SemiBold"/>
+                                                    <TextBlock Text="{Binding Fingerprint, StringFormat=指纹: {0}}" FontSize="10.5" Foreground="{StaticResource TextSecondary}" FontFamily="Consolas"/>
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="TrustedEmptyText" Text="暂无已绑定设备，请用平板扫码配对" FontSize="12" Foreground="{StaticResource TextSecondary}" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,16">
+                        <StackPanel>
+                            <TextBlock Text="连接行为与控制权限" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,10">
+                                <TextBlock Text="连接时本机屏幕状态：" VerticalAlignment="Center" FontSize="13" Margin="0,0,10,0"/>
+                                <ComboBox x:Name="CmbHostScreenAction" Width="250" SelectionChanged="CmbHostScreenAction_SelectionChanged">
+                                    <ComboBoxItem Content="保持本机屏幕正常显示" Tag="none"/>
+                                    <ComboBoxItem Content="连接时熄灭本机屏幕（断开自动恢复）" Tag="turn_off"/>
+                                    <ComboBoxItem Content="连接时进入本机屏保（断开自动恢复）" Tag="screensaver"/>
+                                </ComboBox>
+                            </StackPanel>
+                            <CheckBox x:Name="ChkTabletOnlyInput" Content="连接时仅通过平板控制键盘鼠标（锁定本机物理键鼠，紧急解锁：Ctrl+Alt+Shift+U）" Checked="ControlPolicy_Changed" Unchecked="ControlPolicy_Changed"/>
+                            <CheckBox x:Name="ChkAllowVirtualKeyboard" Content="允许连接时平板呼出虚拟键盘（支持中文输入法、Ctrl/Alt/Win 组合键及全键盘面板）" Checked="ControlPolicy_Changed" Unchecked="ControlPolicy_Changed"/>
+                            <TextBlock Text="提示：熄屏与本机键鼠锁定会在平板断开连接、程序退出或按下 Ctrl+Alt+Shift+U 时立即自动恢复。" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="常规与启动设置" FontSize="14" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                            <CheckBox x:Name="ChkAutoStart" Content="开机自动启动 NAILONG LINK（后台静默托盘运行）" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                            <CheckBox x:Name="ChkMinimizeTray" Content="点击关闭按钮时最小化到系统托盘（不退出服务）" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                            <CheckBox x:Name="ChkAudio" Content="启用 PC 音频低延迟串流 (Opus 48kHz)" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                            <CheckBox x:Name="ChkClipboard" Content="启用 PC ↔ 平板双向文字剪贴板同步" Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

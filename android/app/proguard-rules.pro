@@ -1,0 +1,2 @@
+-keep class org.concentus.** { *; }
+-keep class com.google.zxing.** { *; }
