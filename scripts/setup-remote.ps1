@@ -131,39 +131,107 @@ Write-Host "`n已启动！保持后台运行即可，按任意键关闭此窗口
 "@
 [System.IO.File]::WriteAllText((Join-Path $etDir 'start-remote.ps1'), $startScript, [System.Text.Encoding]::UTF8)
 
+# 一键导入 TOML 配置文件（UTF-8 无 BOM，兼容 EasyTier GUI / Android APK / CLI -c）
+$peerBlocks = ($peerList | ForEach-Object { "[[peer]]`nuri = `"$_`"" }) -join "`n`n"
+
+$tabletToml = (@"
+instance_name = "NAILONG-LINK"
+hostname = "MatePad-Pro"
+ipv4 = "10.144.144.2/24"
+dhcp = false
+listeners = []
+
+[network_identity]
+network_name = "$netName"
+network_secret = "$netSecret"
+
+$peerBlocks
+
+[flags]
+latency_first = true
+enable_encryption = true
+enable_ipv6 = true
+no_tun = false
+multi_thread = true
+"@ -replace "`r`n", "`n") + "`n"
+
+$pcToml = (@"
+instance_name = "NAILONG-LINK"
+hostname = "NAILONG-PC"
+ipv4 = "10.144.144.1/24"
+dhcp = false
+listeners = [
+    "tcp://0.0.0.0:11010",
+    "udp://0.0.0.0:11010",
+]
+
+[network_identity]
+network_name = "$netName"
+network_secret = "$netSecret"
+
+$peerBlocks
+
+[flags]
+latency_first = true
+enable_encryption = true
+enable_ipv6 = true
+no_tun = true
+use_smoltcp = true
+bind_device = false
+multi_thread = true
+"@ -replace "`r`n", "`n") + "`n"
+
+$tabletTomlPath = Join-Path $etDir 'NAILONG-LINK-平板导入.toml'
+$pcTomlPath = Join-Path $etDir 'NAILONG-LINK-电脑导入.toml'
+[System.IO.File]::WriteAllText($tabletTomlPath, $tabletToml, $utf8NoBom)
+[System.IO.File]::WriteAllText($pcTomlPath, $pcToml, $utf8NoBom)
+
 # 平板配对参数说明
 $note = @"
 === NAILONG LINK 远程组网参数（MatePad Pro 专用，请勿公开分享）===
 
-【电脑端状态】已全部自动配好，无需手动修改 365VPN！
-- 电脑正在运行 NAILONG LINK v1.0.2，启动时会自动在后台拉起 EasyTier（免管理员无 TUN 模式，零 UAC 弹窗）。
-- 电脑的 365VPN 当前为规则模式（mode=rule），国内中继节点会自动直连，无需任何 VPN 配置改动。
-- 电脑虚拟 IP 固定为：10.144.144.1
-
-【平板端 2 分钟操作步骤】
-1. 安装 APK：
-   将以下两个安装包传到 HUAWEI MatePad Pro MRR-W29 并安装（并存）：
+【方式一：一键导入 .toml 配置（推荐，10 秒搞定）】
+1. 将以下文件传到 HUAWEI MatePad Pro MRR-W29：
    - dist\android\NAILONG-LINK.apk
    - dist\android\EasyTier-arm64.apk
+   - dist\easytier\NAILONG-LINK-平板导入.toml
+2. 打开平板上的 EasyTier：
+   - 点击「创建新网络」
+   - 点击「导入配置」，选中 NAILONG-LINK-平板导入.toml
+   - （如文件选择器不可用，也可点「编辑为文件」，全选粘贴该 .toml 文件内容后保存）
+   - 点击「保存配置」并打开运行开关，看到 10.144.144.1 在线即连通！
+3. 打开平板上的 NAILONG LINK，扫码或直连 10.144.144.1 即可异地使用。
 
-2. 打开平板上的 EasyTier，新建网络并填入：
-   - 网络名称 (network-name)：$netName
-   - 网络密钥 (network-secret)：$netSecret
-   - 节点/服务器 (peer，可填一个或多个，推荐按顺序填)：
+【电脑端一键导入（可选）】
+- NAILONG LINK v1.0.2 启动时会自动在后台拉起 EasyTier（免管理员无 TUN 模式，零 UAC 弹窗），无需手动导入。
+- 如果你想改用官方 EasyTier GUI 或命令行 easytier-core -c，直接导入：
+  dist\easytier\NAILONG-LINK-电脑导入.toml
+
+【方式二：手动填写参数（备用）】
+- 网络名称 (network-name)：$netName
+- 网络密钥 (network-secret)：$netSecret
+- 节点/服务器 (peer)：
 $peerBulletLines
-   - IPv4：启用 DHCP，或手动填写 10.144.144.2/24
-   - 建议开启「延迟优先 (latency-first)」
+- 平板 IPv4：10.144.144.2/24（或启用 DHCP）
+- 电脑虚拟 IP：10.144.144.1
+- 建议开启「延迟优先 (latency-first)」
 
-3. 连接使用：
-   - 先打开平板 EasyTier 开关（看到列表里出现 10.144.144.1 即代表连通！）；
-   - 再打开平板上的 NAILONG LINK，扫描电脑屏幕二维码（或直接点已配对电脑档案 / 手动填 10.144.144.1）即可异地直连！
-   - 远程连接会自动启用 ABR 动态码率 + XOR FEC 抗丢包 + 1180B MTU。
+【VPN 兼容说明】
+- 电脑的 365VPN 当前为规则模式（mode=rule），国内中继节点会自动直连，无需任何 VPN 配置改动。
+- 远程连接会自动启用 ABR 动态码率 + XOR FEC 抗丢包 + 1180B MTU。
 "@
-[System.IO.File]::WriteAllText((Join-Path $etDir '平板远程配对参数.txt'), $note, [System.Text.Encoding]::UTF8)
+[System.IO.File]::WriteAllText((Join-Path $etDir '平板远程配对参数.txt'), $note + "`r`n", $utf8NoBom)
 
-Write-Host "=== [4/5] 验证 EasyTier 版本与多节点连通性 ===" -ForegroundColor Cyan
-$verOut = & (Join-Path $etDir 'easytier-core.exe') --version 2>&1
+Write-Host "=== [4/5] 验证 EasyTier 版本、TOML 配置与多节点连通性 ===" -ForegroundColor Cyan
+$coreExe = Join-Path $etDir 'easytier-core.exe'
+$verOut = & $coreExe --version 2>&1
 Write-Host "easytier-core --version => $verOut" -ForegroundColor Green
+
+foreach ($cfgPath in @($tabletTomlPath, $pcTomlPath)) {
+    & $coreExe --check-config -c $cfgPath
+    if ($LASTEXITCODE -ne 0) { throw "TOML 配置校验失败: $cfgPath (exit $LASTEXITCODE)" }
+    Write-Host "配置校验通过 => $cfgPath" -ForegroundColor Green
+}
 
 foreach ($p in $peerList) {
     $tcpOk = $false
